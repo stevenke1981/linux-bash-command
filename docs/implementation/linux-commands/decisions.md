@@ -18,3 +18,10 @@
 - The local inventory found no existing agentcmd installation on PATH or in the
   documented installation directories. Delivery will use the documented per-user
   install directory and verify the installed binaries explicitly.
+- 2026-11-24: Standalone executables are the primary interface (spec 01 §5.1).
+  Windows `link.exe` ships in `extras\` instead of being omitted, so it is
+  directly runnable but never shadows the MSVC linker on PATH. Unix `[` is a
+  regular copy of `test` so that each file is portable alone. `agentcmd` moves
+  to `compat/`. The installer's PATH task becomes opt-in. Packages carry
+  `COMMANDS.txt`, which is checked against the registry. No command behavior
+  changed. See [standalone-tools.md](../standalone-tools.md).

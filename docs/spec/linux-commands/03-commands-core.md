@@ -174,7 +174,7 @@
 
 ### link / unlink
 - 精確兩個／一個運算元，否則用法錯誤。`unlink` 不得刪目錄（`Is a directory`）。
-- Windows 封裝：`link.exe` 與 MSVC 連結器衝突——**Windows 封裝預設不放入 `link.exe`**（以 registry `windows_conflict` 標記，封裝腳本略過），multi-call `agentcmd link` 仍可用。
+- Windows 封裝：`link.exe` 與 MSVC 連結器衝突——**Windows 封裝將 `link.exe` 放在 `extras\link.exe`**（不在預設 PATH 資料夾內，以完整路徑呼叫；見 01-architecture §5.1），multi-call `compat\agentcmd.exe link` 仍可用。
 
 ### realpath
 - 選項：`-e --canonicalize-existing`、`-m --canonicalize-missing`、`-L --logical`、`-P --physical`、`-q --quiet`、`--relative-to=DIR`、`--relative-base=DIR`、`-s --strip --no-symlinks`、`-z`。

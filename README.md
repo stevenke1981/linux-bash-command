@@ -1,84 +1,234 @@
-# agentcmd
+# Agent Commands
 
-A portable Rust toolkit with 115 Linux-style command names, standalone executables,
-and the `agentcmd` multi-call entry point for Windows, Linux and macOS. Commands
-implement the documented subsets in [Linux commands](docs/spec/linux-commands/README.md).
+Native, standalone Linux-style command-line tools for Windows, Linux and macOS.
+The toolkit has 115 commands (`grep`, `ls`, `wc`, `sed`, `awk`, `find`, `tar`,
+`curl` and more). Each one is its own executable: you type the command name and its
+arguments. You don't need a launcher, an `agentcmd` prefix, a language runtime or
+an AI agent. Commands implement the documented subsets in
+[Linux commands](docs/spec/linux-commands/README.md).
 
-## Colors and terminal formatting
+Windows (PowerShell or Command Prompt, in the extracted folder):
 
-Each command colors and formats its own output, like GNU coreutils, GNU grep
-and ripgrep do. Nothing needs to wrap the command:
-
-| Command | On a terminal |
-|---|---|
-| `ls` | Names colored by type (`LS_COLORS` honored, GNU defaults otherwise); entries laid out in columns |
-| `grep`, `egrep`, `fgrep` | Matches, file names, line numbers and separators colored (`GREP_COLORS` honored) |
-| `rg`, `search` | Matches, paths and line numbers colored (`--colors` honored); matches grouped under file headings with line numbers |
-| `diff` | Headers bold, hunks cyan, removed lines red, added lines green |
-| `df`, `ps` | Bold header row; `df` colors `Use%` green/yellow/red |
-
-Whether a command colors its output is decided in this order:
-
-1. The command's own `--color[=WHEN]` option (`always`, `never`, `auto`), where it has one.
-2. `AGENTCMD_COLOR=always|never|auto` in the environment.
-3. `auto`, or `never` when `NO_COLOR` is set.
-
-`auto` colors only when stdout is a terminal and `TERM` is not `dumb`. Piped
-or captured output, which is what coding agents read, stays plain and
-byte-for-byte unchanged, and so does the terminal-only layout (`ls` columns, `rg`
-headings). Column width comes from `COLUMNS`, then the terminal size, then 80.
-On Windows, console virtual-terminal processing is enabled automatically, and
-`auto` stays plain if the console cannot enable it.
-
-```bash
-ls                                  # colored columns in a terminal
-ls --color=always | less -R         # keep colors through a pipe
-grep --color=never -n TODO src/*.rs
-AGENTCMD_COLOR=never rg fn src      # turn colors off for every command
+```powershell
+.\grep.exe -n "TODO" notes.txt
+.\ls.exe -lah
+.\wc.exe -l notes.txt
 ```
 
-## Build
-
-Prebuilt x86-64 packages for Windows and Linux are produced under `dist/` by the local packaging process; CI builds binaries for Windows, Linux, and macOS. Extract the package and add its extracted directory to your PATH. The three-OS GitHub Actions workflow tests and builds each platform natively.
-
-To build from source, install Rust and run:
+Linux or macOS (in the extracted folder):
 
 ```sh
-cargo build --release --bins --locked
-cargo test --locked
+./grep -n "TODO" notes.txt
+./ls -lah
+./wc -l notes.txt
 ```
 
-The executables are in `target/release/`, with `.exe` extensions on Windows: `search`, `diff`, `list`, `read`, `rg`, `ls`, `pwd`, `cd`, `cat`, `less`, `head`, `tail`, `grep`, `find`, `ps`, `df`, and `curl`. Each executable accepts its arguments directly; for example, run `search --help`. The `agentcmd` multi-call binary also runs each command as `agentcmd <command> ...`; `agentcmd --list` lists available commands. Calling `agentcmd` without arguments now reports an error and exits 1. A copy named after a command dispatches to that command.
+After you [add the folder to PATH](#optional-add-the-folder-to-path) and
+[confirm how the names resolve](#name-conflicts-and-deterministic-calls), you
+can type plain names such as `grep -n TODO notes.txt`.
 
-Add the release directory to your shell's PATH to call the executables by name. For the current PowerShell session:
+## Downloads and system requirements
+
+| Platform | Package | Minimum system | Needed at run time |
+|---|---|---|---|
+| Windows x64 | `agent-commands-<version>-windows-x86_64.zip` (portable); optional `Agent-Commands-<version>-Windows-Setup.exe` | Windows 10 or Windows Server 2016 or later, x64 | Only DLLs that ship with Windows (kernel32, the Universal C Runtime `api-ms-win-crt-*`, ws2_32, …). No Visual C++ Redistributable. |
+| Linux x86-64 | `agent-commands-<version>-linux-x86_64.tar.gz` | glibc 2.35 or newer, for example Ubuntu 22.04+, Debian 12+, RHEL/Rocky/Alma 9+, Fedora 36+ | Only glibc: `libc.so.6` (plus `libm.so.6` for `awk`) and the dynamic loader. A native build may also link `libgcc_s.so.1`, which every glibc distribution provides. Not for musl distributions such as Alpine, or for other CPU architectures. |
+| macOS Apple silicon | `agent-commands-<version>-macos-aarch64.tar.gz` | macOS 11 Big Sur or later, arm64 | System libraries only. Intel Macs are not packaged. |
+
+The prebuilt packages do not need Rust, Python, Node.js, Git Bash, WSL, an AI
+agent or `agentcmd`. Time-zone data and TLS root certificates (for `curl`) are
+built into the executables. Windows on ARM64 may run the x64 package under
+emulation, but that is not tested. Other operating systems and versions are
+not supported. Windows binaries are built on `windows-latest`, Linux binaries
+on Ubuntu 22.04, and macOS binaries on `macos-latest` (see
+[packaging](packaging/README.md)).
+
+### Package contents
+
+```text
+agent-commands-<version>-<platform>/      (the archive root)
+  grep(.exe) ls(.exe) wc(.exe) …          every command, one standalone executable each
+  [(.exe)                                 a regular copy of test, which acts as [ by its name
+  extras\link.exe                         Windows only: the link tool, kept off PATH (see below)
+  compat/agentcmd(.exe)                   optional legacy multi-call interface (not needed)
+  COMMANDS.txt                            every command name and its file, tab separated
+  QuickStart.txt README.md LICENSE NOTICE.md
+  shell/cd.ps1 shell/cd.bash              optional `cd` integrations for the current shell
+  Agent Commands.cmd                      Windows only: opens Command Prompt with the folder on PATH
+```
+
+On Linux and macOS, `link` sits in the package root like every other command.
+No command needs another file from the package. You can copy a single
+executable, such as `grep.exe` or `[`, to an empty folder and run it there.
+
+## Using the tools
+
+### Run by explicit path
+
+This always works and never depends on PATH, aliases or shell builtins:
 
 ```powershell
-$env:PATH = "$(Join-Path (Get-Location) 'target\release');$env:PATH"
-search.exe --help
-diff.exe old.txt new.txt
-list.exe .
-read.exe --limit 20 README.md
+C:\Tools\agent-commands\grep.exe -n TODO notes.txt      # Windows, any shell
+& 'C:\Tools\agent commands\sort.exe' data.txt            # PowerShell, path with spaces
+"C:\Tools\agent commands\sort.exe" data.txt              # Command Prompt, path with spaces
 ```
 
-In PowerShell, names such as `ls`, `cat`, `curl`, `pwd`, and `diff` may resolve to aliases; use `.exe`, for example `curl.exe`, to select these executables. In Bash, `read`, `pwd`, and `cd` can be builtins; use `env read`, `env pwd`, or an explicit executable path where needed. When an executable has the same name as an existing command, PATH order determines which binary is selected.
-
-### Changing directories
-
-An external `cd` process cannot change the parent shell's working directory. The standalone `cd` executable checks a directory and prints its absolute path; activate the included shell function to make `cd` change your current shell. Put the built binaries first on PATH, then:
-
-```bash
-source /path/to/agent-commands/shell/cd.bash
-cd /some/directory
+```sh
+~/agent-commands/grep -n TODO notes.txt
+"$HOME/agent commands/sort" data.txt
 ```
+
+Every command reads standard input and writes standard output, so the tools
+combine in pipelines, for example
+`.\cat.exe notes.txt | .\sort.exe | .\uniq.exe -c` or
+`./cat notes.txt | ./sort | ./uniq -c`.
+
+### Optional: add the folder to PATH
+
+PATH is a convenience, not a requirement. Nothing in the package changes PATH,
+shell profiles or existing commands on its own.
+
+For the current window only (closing the window undoes it):
 
 ```powershell
-. .\shell\cd.ps1
-cd .\src
+$env:PATH = "C:\Tools\agent-commands;$env:PATH"          # PowerShell
 ```
 
-For an extracted package, source the `shell/cd.bash` or `shell/cd.ps1` file inside that extracted directory instead. These integrations change `cd` only in the current shell session. The Bash wrapper requires Bash; the PowerShell wrapper replaces its `cd` alias in that session. `cd -` requires `OLDPWD` to be set.
+```bat
+set "PATH=C:\Tools\agent-commands;%PATH%"                 & rem Command Prompt
+```
+
+```sh
+export PATH="$HOME/agent-commands:$PATH"; hash -r         # Bash / Zsh
+```
+
+`Agent Commands.cmd` in the Windows package opens a Command Prompt window that
+has the folder at the front of PATH. Nothing outside that window changes.
+
+To keep the folder on PATH for your user account:
+
+- **Windows:** use *Settings › System › About › Advanced system settings ›
+  Environment Variables* and add the folder to the user `Path`. To undo, remove
+  the entry. Alternatively, select the installer's optional *Add the install
+  directory to my user PATH* task. That task is not selected by default, and
+  uninstalling removes the entry. A user PATH entry comes after the system PATH,
+  so Windows' own `sort.exe`, `find.exe`, `curl.exe`, `tar.exe`, `timeout.exe`
+  and similar programs still take precedence for those names.
+- **Linux/macOS:** add `export PATH="$HOME/agent-commands:$PATH"` to your
+  `~/.bashrc` or `~/.zshrc` yourself. To undo, delete that line.
+
+### Name conflicts and deterministic calls
+
+Many of these names already mean something in your shell. Plain names follow
+each shell's normal rules: aliases, functions and builtins first, then PATH in
+order. A name with a path or a `.exe` suffix skips the alias and builtin lookup.
+
+| Environment | Names that resolve elsewhere first | Deterministic call |
+|---|---|---|
+| PowerShell 7 aliases/functions | `cat cd cp diff echo kill ls mv ps pwd rm rmdir sleep sort tee` (aliases), `mkdir` (function) | `ls.exe` (searches PATH) or `.\ls.exe` / full path |
+| Windows PowerShell 5.1 | the same, plus the `curl` alias (Invoke-WebRequest) | `curl.exe` or a full path |
+| Command Prompt builtins | `cd date echo mkdir rmdir` | `echo.exe`, `.\echo.exe` or a full path; the `.exe` suffix bypasses the builtin |
+| Bash/Zsh builtins | `[ cd echo false kill printf pwd read test true` | `./echo`, a full path, or `env echo` (env searches PATH) |
+| Windows programs (System32) | `curl.exe expand.exe find.exe hostname.exe sort.exe tar.exe timeout.exe tree.com whoami.exe` | a full path, or put the folder *before* System32 in a session PATH |
+| Visual Studio / MSVC | `link.exe` (the linker) | `extras\link.exe` by path; see [link](#link-on-windows) |
+| Linux/macOS system tools | most names (in `/usr/bin`, `/bin`) | a path, or put the folder first in PATH |
+
+To check what a name resolves to before you use it:
+
+```powershell
+Get-Command grep -All          # PowerShell: aliases, functions and every grep.exe on PATH
+where.exe sort                 # Command Prompt / PowerShell: executables in search order
+```
+
+```sh
+type -a grep                   # Bash/Zsh: builtins, functions and every file on PATH
+```
+
+All tools read and write UTF-8. Output shown directly in a console window is
+displayed correctly. When PowerShell captures output from native programs or
+pipes it between them, it decodes that output with `[Console]::OutputEncoding`
+and encodes pipeline input with `$OutputEncoding`. In Windows PowerShell 5.1,
+`$OutputEncoding` is ASCII by default. To keep non-ASCII text such as Chinese
+intact, set both first:
+
+```powershell
+[Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
+```
+
+Command Prompt pipes (`cat.exe a.txt | sort.exe`) and Bash pipes pass bytes
+through unchanged.
+
+### Special commands
+
+#### cd
+
+An external program cannot change the working directory of the shell that
+started it, so `cd` is a special case. The `cd` executable only checks a
+directory and prints its absolute path. It exits 0 on success and 1 with a
+message on standard error otherwise. Use your shell's own `cd` to change
+directories. Alternatively, load the included integration, which makes `cd`
+in the current shell call the bundled `cd` executable and then change
+directory. It uses the `cd` executable next to the `shell` folder, so PATH
+does not need to change:
+
+```powershell
+. 'C:\Tools\agent-commands\shell\cd.ps1'     # PowerShell; cd.exe output is read as UTF-8
+# undo: Remove-Item Alias:cd -Force; Set-Alias -Name cd -Value Set-Location -Option AllScope -Scope Global -Force
+#       Remove-Item Function:Invoke-AgentCd, Variable:AgentCommandsCd
+```
+
+```sh
+source ~/agent-commands/shell/cd.bash         # Bash
+# undo: unset -f cd; unset __agent_commands_cd
+```
+
+Both integrations affect only the current session. Opening a new window also
+undoes them. `cd -` requires `OLDPWD` to be set.
+
+#### [ and test
+
+`[` is a regular copy of the `test` executable that switches to bracket syntax
+when its file name is `[`. `[` requires `]` as its last argument, and
+`[ --help` / `[ --version` print help and version. `test --help` follows GNU
+`test`: it is a one-argument expression that is true, so it prints nothing and
+exits 0. Exit status is 0 for true, 1 for false and 2 for errors.
+`echo` keeps its documented option handling (`-n`, `-e`, `-E`), and
+`--help`/`--version` work as in GNU echo. Calling the file is shell-specific:
+
+```powershell
+.\test.exe 1 -eq 1; $LASTEXITCODE               # PowerShell: test.exe is the same program
+& '.\[.exe' 1 -eq 1 ']'                         # PowerShell 7
+& (Get-Command ([WildcardPattern]::Escape("$PWD\[.exe"))) 1 -eq 1 ']'   # Windows PowerShell 5.1
+```
+
+```bat
+"[.exe" 1 -eq 1 ] & echo %ERRORLEVEL%           & rem Command Prompt
+```
+
+```sh
+"./[" 1 -eq 1 ]; echo $?                        # Bash; plain [ is the shell builtin
+```
+
+#### link on Windows
+
+`link` creates a hard link (`link FILE1 FILE2`). On Windows, `link.exe` is
+also the name of the Visual Studio (MSVC) linker, and build tools find the
+linker through PATH. The package therefore keeps this tool in
+`extras\link.exe`, which is not part of the folder you add to PATH, and you
+call it by path:
+
+```powershell
+C:\Tools\agent-commands\extras\link.exe original.txt hardlink.txt
+```
+
+Do not add `extras` to a PATH used for builds. On Linux and macOS, `link` is
+in the package root.
 
 ## Commands
+
+[`COMMANDS.txt`](#package-contents) in each package lists every command and its
+file. The same list is built from the command registry at packaging time and
+checked against the package contents.
 
 | Category | Commands |
 |---|---|
@@ -108,24 +258,24 @@ Use `--` before positional arguments that begin with a dash. Arguments must be v
 
 ### Text pipelines
 
-The multi-call registry includes 115 names: the original 17, these 29 Phase 1 names, 32 Phase 2 names, 13 Phase 3 names, 16 Phase 4 names, and 8 Phase 5 names:
+The registry includes 115 names: the original 17, these 29 Phase 1 names, 32 Phase 2 names, 13 Phase 3 names, 16 Phase 4 names, and 8 Phase 5 names:
 
 `wc sort uniq cut tr tee echo printf true false test [ seq tac nl paste comm fold expand unexpand yes basename dirname xargs env printenv sleep egrep fgrep`.
 
-Each has a standalone executable, except `[`, which is a copy or symlink of `test` in packages. `egrep` and `fgrep` select extended and fixed-string grep. `head -z` and `tail -z` process NUL-delimited records; `cat -u` is accepted. Grep additionally supports NUL records and filenames, byte offsets, initial tabs, stdin labels, exclude files, and directory/device actions. Use each command's `--help` for the supported options.
+Each is a standalone executable; in packages `[` is a regular copy of `test`. `egrep` and `fgrep` select extended and fixed-string grep. `head -z` and `tail -z` process NUL-delimited records; `cat -u` is accepted. Grep additionally supports NUL records and filenames, byte offsets, initial tabs, stdin labels, exclude files, and directory/device actions. Use each command's `--help` for the supported options.
 
 Examples:
 
 ```sh
-agentcmd seq 1 5
-agentcmd cut -d, -f2 data.csv
-agentcmd sort -t, -k2,2n data.csv
-agentcmd env -i PATH=/usr/bin:/bin printenv PATH
+seq 1 5
+cut -d, -f2 data.csv
+sort -t, -k2,2n data.csv
+env -i PATH=/usr/bin:/bin printenv PATH
 ```
 
 Text processing uses byte order and ASCII classes in the C locale. `wc -m` explicitly counts UTF-8 characters, including one character per invalid byte. `seq` uses exact decimal steps unless scientific notation or a custom format requires floating point. `printf`, `seq`, and `sort -g` use `f64`. `sort` spills to a stable external merge when its 256 MiB memory budget (or `-S`) is exceeded; `-T` and `--batch-size` control its temporary storage and merge fan-in. Broken output pipes exit silently with status 0. The full specification and documented exceptions are in [Linux commands](docs/spec/linux-commands/README.md) and its [known differences](docs/spec/linux-commands/07-phases.md).
 
-On Windows, `echo`, `tee`, `sort`, and `sleep` can conflict with PowerShell commands, while `expand` and `sort` also conflict with System32 executables. Use `agentcmd <name>` or an explicit executable path to select this implementation.
+On Windows, `echo`, `tee`, `sort`, and `sleep` can conflict with PowerShell commands, while `expand` and `sort` also conflict with System32 executables. Use `name.exe` or an explicit executable path to select this implementation (see [name conflicts](#name-conflicts-and-deterministic-calls)).
 
 ### Filesystem, checksums and system information
 
@@ -133,12 +283,12 @@ Filesystem and system commands include `mkdir rm rmdir cp mv touch ln link unlin
 mktemp date md5sum sha1sum sha224sum sha256sum sha384sum sha512sum b2sum cksum
 sum base64 base32 basenc truncate nproc hostname arch uptime`.
 
-Run `agentcmd <name> --help` for the supported options. Filesystem commands accept
+Run `<name> --help` for the supported options. Filesystem commands accept
 Unix paths on every platform. Windows permissions use 0644 for files and 0755 for
 directories or executable extensions, with write bits removed for read-only files.
 Creating symlinks on Windows requires Developer Mode or an elevated shell.
-`link.exe` is excluded from Windows packages because it conflicts with the MSVC
-linker; use `agentcmd link`. `hostname` and `uptime` also overlap Windows commands.
+On Windows, `link.exe` ships in `extras\` because the MSVC linker has the same
+name; call it by path (see [link on Windows](#link-on-windows)). `hostname` and `uptime` also overlap Windows commands.
 
 Checksums and base encodings stream input. `date` uses bundled timezone data;
 Windows system information omits unavailable load-average and login-user fields.
@@ -178,15 +328,15 @@ Use `--help` on each command for the implemented options. Standard input is sele
 
 ### Additional data and formatting commands
 
-`join od split csplit fmt pr shuf tsort numfmt factor expr pathchk ptx` are available through the registry and standalone executables. Duplicate join groups and permuted indexes spill to private temporary files. `factor` supports u128 values using certified prime factors; `expr` uses checked i128 arithmetic. See each command's help for options and the known-differences table for required GNU exceptions. Attribution for the MIT-licensed formatting components is in [NOTICE.md](NOTICE.md).
+`join od split csplit fmt pr shuf tsort numfmt factor expr pathchk ptx` are standalone executables. Duplicate join groups and permuted indexes spill to private temporary files. `factor` supports u128 values using certified prime factors; `expr` uses checked i128 arithmetic. See each command's help for options and the known-differences table for required GNU exceptions. Attribution for the MIT-licensed formatting components is in [NOTICE.md](NOTICE.md).
 
 ### Additional Linux tools
 
-`sed which tree uname whoami timeout kill pgrep pkill free cmp rev column dos2unix unix2dos chmod` are available as standalone commands and through `agentcmd`.
+`sed which tree uname whoami timeout kill pgrep pkill free cmp rev column dos2unix unix2dos chmod` are standalone commands.
 
 **Diff format change:** `diff` now defaults to GNU normal format. Use `diff -u` for unified output; `-c`/`-C` select context and `-y`/`-W` select side-by-side output.
 
-On Windows, `tree`, `whoami`, `timeout` and `kill` conflict with system executables or PowerShell commands. Use `agentcmd NAME` or the executable's full path to select this implementation. Unix permission bits map to the Windows read-only attribute for chmod; signal delivery terminates the selected process, while timeout uses a Job Object for its owned process tree.
+On Windows, `tree`, `whoami`, `timeout` and `kill` conflict with system executables or PowerShell commands. Use `NAME.exe` or the executable's full path to select this implementation. Unix permission bits map to the Windows read-only attribute for chmod; signal delivery terminates the selected process, while timeout uses a Job Object for its owned process tree.
 
 
 ### Programs, archives and binary inspection
@@ -201,21 +351,41 @@ Gzip handles concatenated members and validates trailers. Tar supports plain
 and gzip archives and rejects extraction through symlinks or parent components.
 Patch applies unified and Git text patches with atomic file installation. Xxd
 dumps and reverses bytes; file identifies a documented signature/text subset.
-Windows also supplies a `tar.exe`; select this implementation with `agentcmd tar`
-or its explicit executable path.
+Windows also supplies a `tar.exe` in System32; select this implementation with
+its explicit executable path.
 
+## Colors and terminal formatting
 
-## Windows command-name conflicts
+Each command colors and formats its own output, like GNU coreutils, GNU grep
+and ripgrep do. Nothing needs to wrap the command:
 
-Use `agentcmd <name>` or an explicit executable path to select these tools.
+| Command | On a terminal |
+|---|---|
+| `ls` | Names colored by type (`LS_COLORS` honored, GNU defaults otherwise); entries laid out in columns |
+| `grep`, `egrep`, `fgrep` | Matches, file names, line numbers and separators colored (`GREP_COLORS` honored) |
+| `rg`, `search` | Matches, paths and line numbers colored (`--colors` honored); matches grouped under file headings with line numbers |
+| `diff` | Headers bold, hunks cyan, removed lines red, added lines green |
+| `df`, `ps` | Bold header row; `df` colors `Use%` green/yellow/red |
 
-| Windows environment | Commands from the spec | Notes |
-|---|---|---|
-| PowerShell aliases/cmdlets | cat, cd, curl, diff, ls, ps, pwd, sort, tee, echo, sleep, mkdir, rm, rmdir, cp, mv, date, uptime, kill | Spec marks `curl`/`diff` as PowerShell 5.1 conflicts. Use `.exe` names where PowerShell aliases take precedence. |
-| Windows utilities / cmd.exe builtins | find, sort, date, hostname, expand, tree, whoami, timeout, tar | Windows native commands or builtins; `tree.com` and `bsdtar` are called out explicitly. |
-| Visual Studio | link | `link.exe` is the MSVC linker; Windows packaging intentionally skips standalone `link`. |
-| Common POSIX-shell builtins | [, cd, echo, false, kill, printf, pwd, read, test, true | These names may resolve as shell builtins. Standalone `cd` cannot change the parent shell directory. |
+Whether a command colors its output is decided in this order:
 
+1. The command's own `--color[=WHEN]` option (`always`, `never`, `auto`), where it has one.
+2. `AGENTCMD_COLOR=always|never|auto` in the environment.
+3. `auto`, or `never` when `NO_COLOR` is set.
+
+`auto` colors only when stdout is a terminal and `TERM` is not `dumb`. Piped
+or captured output, which is what coding agents read, stays plain and
+byte-for-byte unchanged, and so does the terminal-only layout (`ls` columns, `rg`
+headings). Column width comes from `COLUMNS`, then the terminal size, then 80.
+On Windows, console virtual-terminal processing is enabled automatically, and
+`auto` stays plain if the console cannot enable it.
+
+```bash
+ls                                  # colored columns in a terminal
+ls --color=always | less -R         # keep colors through a pipe
+grep --color=never -n TODO src/*.rs
+AGENTCMD_COLOR=never rg fn src      # turn colors off for every command
+```
 
 ## Known differences from GNU
 
@@ -240,6 +410,55 @@ Optional release performance comparisons are available with
 They verify output digests and report timings against GNU tools; timing targets
 are observations rather than pass/fail thresholds.
 
+## Building from source
+
+Install Rust (stable) and run:
+
+```sh
+cargo build --release --bins --locked
+cargo test --locked
+```
+
+Each command is built as its own executable in `target/release/` (`.exe` on
+Windows). Every `src/bin/<name>.rs` entry point calls its command module
+directly. All entry points share one Rust library at compile time, but no
+executable loads another or starts `agentcmd` at run time. Commands that run
+programs by design (`env`, `xargs`, `timeout`, `find -exec`/`-execdir`) start
+the program you name, searched on PATH.
+
+Build the portable packages from a release build:
+
+```powershell
+.\scripts\package.ps1 -BinaryDirectory .\target\release -StageDirectory .\dist\stage -OutputDirectory .\dist\out
+.\scripts\verify-package.ps1 -Package .\dist\out\agent-commands-<version>-windows-x86_64.zip
+```
+
+```sh
+scripts/package.sh target/release dist/stage dist/out linux-x86_64
+scripts/verify-package.sh dist/out/agent-commands-<version>-linux-x86_64.tar.gz
+```
+
+See [packaging](packaging/README.md) for the package layout, the installer and
+the verification checks.
+
+## Compatibility: the agentcmd multi-call interface
+
+Earlier releases presented the tools through `agentcmd <command> ...`. That
+interface is kept for compatibility as `compat/agentcmd(.exe)` in each package.
+It is optional: no standalone command needs it, and it is not in the package
+root, so adding the package folder to PATH does not add it.
+
+```sh
+compat/agentcmd grep -n TODO notes.txt     # same as: grep -n TODO notes.txt
+compat/agentcmd --list                     # one registry name per line
+compat/agentcmd --help [COMMAND]
+compat/agentcmd --version                  # agentcmd <version> (multi-call binary)
+```
+
+`agentcmd` without arguments reports `agentcmd: missing argument` and exits 1.
+A copy or link of `agentcmd` named after a command (for example `x86_64-sort`)
+runs that command. The packaging scripts use `agentcmd --list` at build time
+to read the command registry.
 
 ## Development
 
@@ -247,6 +466,3 @@ Automated CLI tests use temporary directories and owned process fixtures.
 Run `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`,
 and `cargo test --locked`. On Linux, run the enabled GNU reference suite with
 `AGENTCMD_GNU_DIFF=1 cargo test --locked --test gnu_diff`.
-
-Build a local Windows portable archive with [scripts/package.ps1](scripts/package.ps1);
-see [packaging instructions](packaging/README.md) for parameters and installer tooling.

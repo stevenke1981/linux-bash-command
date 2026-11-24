@@ -85,7 +85,7 @@ pub fn find(name: &str) -> Option<&'static Utility>;
 ## 5. 每指令執行檔
 
 - 每個 registry 項目（`[` 除外）必須有 `src/bin/<name>.rs` shim，**直接呼叫該指令模組之 run**（不得經 registry，否則 LTO 無法裁掉其他指令，單檔體積暴增）。
-- `[`：Cargo 不允許此 bin 名。Unix 封裝以 symlink `[ -> test`；Windows 封裝複製 `test.exe` 為 `[.exe`。`test` shim 須檢查 argv[0] basename，為 `[` 時改呼 `run_bracket`。
+- `[`：Cargo 不允許此 bin 名。封裝時複製 `test` 執行檔為 `[`（Unix 為一般檔案，**不得為 symlink**，以便單檔複製；Windows 為 `[.exe`）。`test` shim 須檢查 argv[0] basename，為 `[` 時改呼 `run_bracket`。
 - 新增 bin 後，以整合測試驗證「registry 每項皆有對應 `CARGO_BIN_EXE_*`」（以巨集或 build 期產生之清單比對）。
 - 封裝體積：Release profile 加入（Phase 0）：
   ```toml
@@ -97,6 +97,16 @@ pub fn find(name: &str) -> Option<&'static Utility>;
   strip = "symbols"
   ```
   `panic = "abort"` 若與現有測試（`#[should_panic]` 等）或 BrokenPipe 處理衝突，可改 `"unwind"`，並於 PR 說明。
+
+## 5.1 獨立執行與發行封裝（v1.1）
+
+- 主要使用方式為各指令之原生獨立執行檔（`grep.exe -n TODO notes.txt`、`./grep -n TODO notes.txt`）。執行期不得以子行程、`.cmd`／`.ps1`／`.sh` 包裝或任何方式依賴 `agentcmd`；共用 library 只在編譯期連結。依契約啟動使用者指定程式之指令（`env`、`xargs`、`timeout`、`find -exec`）不受此限。
+- `agentcmd` multi-call 為選用之舊介面相容功能，封裝於 `compat/agentcmd(.exe)`，不放在套件根目錄；`agentcmd --list` 僅於建置／封裝時作為單一指令清單來源。
+- 套件根目錄放置每個指令之執行檔與 `COMMANDS.txt`（每行 `<name><TAB><相對路徑>`，依 registry 順序）。封裝腳本（`scripts/package.ps1`、`scripts/package.sh`）與驗證腳本（`scripts/verify-package.ps1`、`scripts/verify-package.sh`）以此清單比對發行內容，根目錄不得有清單外之執行檔。
+- Windows `link`：放在 `extras\link.exe`（不在預設 PATH 資料夾內），以免遮蔽 MSVC 連結器；以完整路徑呼叫。Linux／macOS 之 `link` 位於根目錄。
+- `cd`：外部執行檔無法改變父 shell 之工作目錄；`cd` 執行檔只驗證並印出絕對路徑。`shell/cd.ps1`、`shell/cd.bash` 為選用整合，優先使用套件內之 `cd` 執行檔（不需 PATH），並記載撤銷方式。
+- PATH、shell 整合、安裝器終端捷徑皆為便利選項，不得成為必要入口；安裝器之 PATH 工作預設不勾選，且不得自動覆寫使用者既有指令或全域 shell 設定。
+- 最低系統：Windows 10／Server 2016 x64（只用系統內建 DLL，含 UCRT；不需 VC++ Redistributable）；Linux x86-64 glibc ≥ 2.35；macOS 11 arm64。
 
 ## 6. 依賴白名單
 
@@ -127,3 +137,4 @@ pub fn find(name: &str) -> Option<&'static Utility>;
 | 版本 | 日期 | 內容 | 影響範圍 |
 |---|---|---|---|
 | v1.0 | 2026-10-30 | 初始建立 | — |
+| v1.1 | 2026-11-24 | 以獨立執行檔為主要使用方式；新增 §5.1（`compat/agentcmd`、`COMMANDS.txt`、Windows `extras\link.exe`、`[` 改為實體複製、封裝驗證腳本） | 封裝、CI、文件；指令行為不變 |

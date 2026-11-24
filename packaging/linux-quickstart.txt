@@ -1,10 +1,44 @@
-Agent Commands 0.2.0 - Linux x86-64
+Agent Commands 0.2.0 - Linux and macOS quick start
 
-To use the installed tools in a Bash session, add the installation directory:
-    export PATH="/path/to/installed/AgentCommands:$PATH"
-Shell builtins such as read, pwd and cd can take precedence. Use `env read`
-or the executable path; use the native cd or source shell/cd.bash.
+Agent Commands is a set of standalone Linux-style command-line tools (grep, ls,
+wc, sed, awk, find, sort, tar, curl and more). Each tool is its own native
+executable: type its name and arguments. No launcher, agentcmd prefix, runtime
+or AI agent is needed. COMMANDS.txt lists every command and its file.
 
-This installer targets x86-64 Linux with glibc 2.35 or newer. It has no GUI.
-To uninstall, run the installed unins000.exe with --silent, or use ironsetup.
-The installer does not modify shell profiles or the system PATH.
+Requirements
+  Linux x86-64 package: glibc 2.35 or newer (Ubuntu 22.04+, Debian 12+,
+  RHEL/Rocky/Alma 9+, Fedora 36+). Not for musl systems such as Alpine.
+  macOS package: macOS 11 or later on Apple silicon (arm64).
+  No Rust, Python, Node.js or other runtime is required.
+
+Run a tool (from the extracted folder)
+  ./grep -n "TODO" notes.txt
+  ./ls -lah
+  ./wc -l notes.txt
+  ./cat notes.txt | ./sort | ./uniq -c
+  ~/agent-commands/grep -n TODO notes.txt      (from any folder)
+
+  Use a path when a name is a shell builtin ([ cd echo false kill printf pwd
+  read test true) or when the system has its own tool of the same name.
+  `env echo` and `env read` also search PATH. Check with:  type -a grep
+
+Optional: put the tools on PATH
+  This shell only:  export PATH="$HOME/agent-commands:$PATH"; hash -r
+  Permanently: add that export line to ~/.bashrc or ~/.zshrc yourself, and
+  delete the line to undo. The package never edits shell profiles or PATH.
+
+Special cases
+  cd    An external program cannot change your shell's directory. ./cd only
+        checks a directory and prints its absolute path. To make cd use it in
+        the current Bash session:   source ./shell/cd.bash
+        Undo:  unset -f cd; unset __agent_commands_cd   (or open a new shell)
+  [     A regular copy of test that uses bracket syntax; it works on its own:
+            "./[" 1 -eq 1 ]; echo $?
+  link  Hard links: ./link FILE1 FILE2
+  agentcmd  The legacy "agentcmd <command>" interface is optional and lives in
+        compat/agentcmd. No tool needs it.
+
+Remove: delete the folder (and any PATH line you added).
+
+The tools implement documented subsets of the GNU commands, not complete
+replacements. Run any tool with --help for its options; see README.md.

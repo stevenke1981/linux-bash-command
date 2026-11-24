@@ -1,24 +1,62 @@
-Agent Commands 0.2.0 - Windows x64
+Agent Commands 0.2.0 - Windows x64 quick start
 
-Agent Commands provides Linux-style command-line tools (ls, cat, grep, rg,
-find, head, tail, sort, wc, xargs, curl and more). Run "agentcmd --list" in
-the Agent Commands terminal to see the full list.
+Agent Commands is a set of standalone Linux-style command-line tools (grep, ls,
+wc, sed, awk, find, sort, tar, curl and more). Each tool is its own .exe: type
+its name and arguments. No launcher, agentcmd prefix, runtime or AI agent is
+needed. COMMANDS.txt lists every command and its file.
 
-Portable ZIP
-Extract the entire ZIP to a folder, then open "Agent Commands.cmd" in that
-folder. The launcher starts Command Prompt with the tools on PATH for that
-session. To remove the portable copy, close the terminal and delete the folder.
+Requirements
+  Windows 10 or Windows Server 2016 or later, x64. Only DLLs that ship with
+  Windows are used; no Visual C++ Redistributable, Rust, Python, Node.js,
+  Git Bash or WSL is required.
 
-Windows installer
-After setup, open "Agent Commands Terminal" from the Start menu. If you chose
-"Add the install directory to my user PATH", new terminals can also find the
-commands directly. Uninstall from Installed Apps or the Start menu to remove
-the installed tools and the optional PATH entry.
+Run a tool (from the extracted or installed folder)
+  PowerShell:       .\grep.exe -n "TODO" notes.txt
+                    .\ls.exe -lah
+                    .\wc.exe -l notes.txt
+  Command Prompt:   grep.exe -n "TODO" notes.txt
+  Any folder:       "C:\Tools\agent-commands\grep.exe" -n TODO notes.txt
+  Pipelines:        .\cat.exe notes.txt | .\sort.exe | .\uniq.exe -c
 
-In PowerShell, use .exe names when a PowerShell alias conflicts, for example
-curl.exe or ls.exe. The standalone cd.exe cannot change its parent shell; use
-the native cd command or the optional shell\cd.ps1 integration described in
-README.md.
+  Use "name.exe" or a full path when a name means something else in your
+  shell. PowerShell aliases: cat cd cp diff echo kill ls mv ps pwd rm rmdir
+  sleep sort tee (5.1 also curl). Command Prompt builtins: cd date echo mkdir
+  rmdir. Windows also ships curl.exe, expand.exe, find.exe, hostname.exe,
+  sort.exe, tar.exe, timeout.exe, tree.com and whoami.exe in System32.
+  Check with:  Get-Command grep -All   or   where.exe sort
 
-The tools implement documented subsets of common commands, not full
-replacements. Use --help with a command to see the available options.
+Optional: put the tools on PATH
+  This window only (PowerShell):  $env:PATH = "C:\Tools\agent-commands;$env:PATH"
+  This window only (cmd):         set "PATH=C:\Tools\agent-commands;%PATH%"
+  Closing the window undoes it. "Agent Commands.cmd" opens a Command Prompt
+  window with the folder at the front of PATH; nothing else is changed.
+  For your account: add the folder to the user Path in Environment Variables
+  (remove the entry to undo), or select the installer's optional PATH task
+  (uninstalling removes it). A user Path entry comes after System32, so the
+  Windows programs listed above keep their names; use full paths for those.
+
+Special cases
+  cd.exe     An external program cannot change your shell's directory. cd.exe
+             only checks a directory and prints its absolute path. To make cd
+             use it in the current PowerShell session:
+                 . .\shell\cd.ps1
+             Undo: open a new window (or see README.md).
+  [.exe      A copy of test.exe that uses bracket syntax. In PowerShell the
+             simplest form is test.exe:   .\test.exe 1 -eq 1; $LASTEXITCODE
+             PowerShell 7:      & '.\[.exe' 1 -eq 1 ']'
+             Command Prompt:    "[.exe" 1 -eq 1 ]
+  Encoding   All tools use UTF-8. To capture or pipe Chinese or other
+             non-ASCII text inside PowerShell, first run:
+             [Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
+  link       Hard links: extras\link.exe FILE1 FILE2
+             It is kept in extras\ because the Visual Studio linker is also
+             called link.exe. Do not add extras\ to PATH.
+  agentcmd   The legacy "agentcmd <command>" interface is optional and lives
+             in compat\agentcmd.exe. No tool needs it.
+
+Remove
+  Portable ZIP: delete the folder (and any PATH entry you added).
+  Installer: uninstall "Agent Commands" from Installed apps.
+
+The tools implement documented subsets of the GNU commands, not complete
+replacements. Run any tool with --help for its options; see README.md.

@@ -113,7 +113,7 @@ CI（`ubuntu-24.04`）須安裝：`sudo apt-get install -y gawk tree xxd dos2uni
 
 `.github/workflows/build.yml`：
 1. 新增 job `lint`（ubuntu）：`cargo fmt --check`、`cargo clippy --all-targets --locked -- -D warnings`。
-2. 既有 `build` matrix 不變；`Collect commands` 改為以 `target/release/agentcmd --list` 產生清單（排除 `[`，另以 `test` 複製；Windows 排除 registry 標記不封裝者，見 01-architecture、03 `link`）。
+2. 既有 `build` matrix 不變；各平台以 `target/release/agentcmd --list`（僅建置期）產生清單，執行 `scripts/package.ps1`／`scripts/package.sh` 封裝（`[` 為 `test` 之實體複製；Windows `link` 放 `extras\`，`agentcmd` 放 `compat/`，見 01-architecture §5.1、03 `link`），再以 `scripts/verify-package.ps1`／`scripts/verify-package.sh` 在隔離暫存目錄（含空白與中文路徑、PATH 只含套件）不使用 `agentcmd` 驗證：清單完整性、各指令單獨複製後可執行、直接呼叫、stdin／管線、stdout／stderr／exit code、`[`／`cd`／`link` 特例與 shell 名稱解析。結果標示 PASS／FAIL／NOT_RUN。
 3. 新增 job `gnu-diff`，**`runs-on: ubuntu-24.04`（固定版本，不可用 `ubuntu-latest`；後者自 2026-10-19 起遷移至 Ubuntu 26，GNU 版本會變）**：安裝 §2 套件後 `AGENTCMD_GNU_DIFF=1 cargo test --locked --test gnu_diff`。
 4. 現有 `Verify Bash cd and interactive less` 步驟保留並加入互動 pty 測試。
 

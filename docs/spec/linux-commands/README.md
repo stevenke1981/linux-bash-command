@@ -13,7 +13,7 @@ Status: implementation contains all 115 command names; native verification and r
 2. **擴充常用 Linux 指令**：加入 coding agent 與開發者在 Linux 常用、但 microsoft/coreutils 未收錄者（`sed`、`awk`、`which`、`tree`、`tar`、`gzip`、`timeout`、`kill`、`pgrep` 等，見 [commands.md](commands.md) 之 `extra` 欄）。
 3. **既有 17 個指令補齊落差**：exit code、錯誤訊息格式、缺漏選項依 GNU 對齊（見 [05-existing-gaps.md](05-existing-gaps.md)）。
 4. **跨平台**：Windows、Linux、macOS 皆須可建置與通過測試（現有 CI 三 OS 矩陣）。microsoft/coreutils 只支援 Windows；本專案不得因對齊而犧牲 Linux/macOS。
-5. **multi-call 入口**：比照 microsoft/coreutils，`agentcmd` 成為 multi-call binary（`agentcmd <util> ...`、依 argv[0] 分派、`agentcmd --list`）；同時保留每指令獨立執行檔（Git Bash 無法使用 Windows hardlink 以外之別名機制，見 [01-architecture.md](01-architecture.md)）。
+5. **獨立執行檔為主、multi-call 為相容**：每個指令皆為可直接執行之原生獨立執行檔，是主要使用方式（`grep.exe -n TODO notes.txt`、`./grep -n TODO notes.txt`），執行期不依賴 `agentcmd`。比照 microsoft/coreutils 之 `agentcmd` multi-call binary（`agentcmd <util> ...`、依 argv[0] 分派、`agentcmd --list`）保留為選用之舊介面相容功能，封裝於 `compat/`（見 [01-architecture.md](01-architecture.md) §5.1）。
 
 ## 2. 非目標
 
