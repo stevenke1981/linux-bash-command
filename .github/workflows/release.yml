@@ -77,27 +77,21 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - run: cargo build --release --bins --locked
-      - name: Package Windows portable ZIP
+      - name: Package and verify Windows portable ZIP
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          .\target\release\agentcmd.exe --list > commands-expected.txt
           .\scripts\package.ps1 -BinaryDirectory .\target\release -StageDirectory .\dist\windows-x86_64 -OutputDirectory .\dist
-      - name: Stage Unix commands
+          .\scripts\verify-package.ps1 -Package ".\dist\agent-commands-$env:VERSION-windows-x86_64.zip" -ExpectedList commands-expected.txt
+      - name: Package and verify Unix tar.gz
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          stage="dist/${{ matrix.name }}"
-          mkdir -p "$stage"
-          cp target/release/agentcmd "$stage/"
-          while IFS= read -r name; do
-            [[ "$name" == "[" ]] && continue
-            cp "target/release/$name" "$stage/"
-          done < <(target/release/agentcmd --list)
-          ln -s test "$stage/["
-          cp README.md LICENSE NOTICE.md "$stage/"
-          mkdir -p "$stage/shell"
-          cp shell/* "$stage/shell/"
-          ls "$stage"
+          target/release/agentcmd --list > commands-expected.txt
+          scripts/package.sh target/release "dist/${{ matrix.name }}" dist/out "${{ matrix.name }}"
+          scripts/verify-package.sh "dist/out/agent-commands-$VERSION-${{ matrix.name }}.tar.gz" commands-expected.txt
+          mv "dist/out/agent-commands-$VERSION-${{ matrix.name }}.tar.gz" dist/
       - name: Build Inno Setup installer
         if: runner.os == 'Windows'
         shell: pwsh
@@ -122,29 +116,29 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'agent-commands-install'
           $installer = Start-Process -Wait -PassThru -WindowStyle Hidden -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$dir"
           if ($installer.ExitCode -ne 0) { throw "Installer exited with code $($installer.ExitCode)" }
-          $commands = @(& "$dir\agentcmd.exe" --list)
-          if ($LASTEXITCODE -ne 0) { throw "agentcmd --list failed with code $LASTEXITCODE" }
-          if ($commands.Count -ne 115) { throw "Expected 115 commands, got $($commands.Count)" }
-          foreach ($name in @('[', 'awk', 'gzip', 'link', 'sed', 'tar', 'test', 'whoami', 'zcat')) {
-            if ($commands -cnotcontains $name) { throw "Missing registry command: $name" }
+          # The installed folder must work without agentcmd and match the registry.
+          .\scripts\verify-package.ps1 -Package $dir -ExpectedList commands-expected.txt
+          if ($LASTEXITCODE -ne 0) { throw "Installed package verification failed" }
+          foreach ($name in @('[', 'awk', 'gzip', 'sed', 'tar', 'test', 'whoami', 'zcat')) {
+            if (-not (Test-Path -LiteralPath "$dir\$name.exe" -PathType Leaf)) { throw "Missing installed command: $name.exe" }
           }
-          $commands | Select-Object -First 3
-          $versionLines = @(& "$dir\agentcmd.exe" --version)
-          if ($LASTEXITCODE -ne 0) { throw "agentcmd --version failed with code $LASTEXITCODE" }
+          if (-not (Test-Path -LiteralPath "$dir\extras\link.exe" -PathType Leaf)) { throw 'Missing extras\link.exe' }
+          if (Test-Path -LiteralPath "$dir\link.exe") { throw 'link.exe must not be installed on the PATH folder' }
+          $versionLines = @(& "$dir\compat\agentcmd.exe" --version)
+          if ($LASTEXITCODE -ne 0) { throw "compat agentcmd --version failed with code $LASTEXITCODE" }
           if ($versionLines.Count -ne 1 -or $versionLines[0] -cne "agentcmd $env:VERSION (multi-call binary)") {
             throw "Unexpected agentcmd version: $versionLines"
           }
           $count = @('hi' | & "$dir\wc.exe" -l)
           if ($LASTEXITCODE -ne 0) { throw "wc -l failed with code $LASTEXITCODE" }
           if ($count.Count -ne 1 -or $count[0].Trim() -cne '1') { throw "Unexpected wc -l output: $count" }
-      - name: Archive Unix commands
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          cd dist
-          base="agent-commands-$VERSION-${{ matrix.name }}"
-          tar -czf "$base.tar.gz" -C "${{ matrix.name }}" .
-          ls -la
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if ($userPath -and ($userPath -split ';') -contains $dir) { throw 'The PATH task is opt-in but PATH was changed' }
+          $uninstaller = Start-Process -Wait -PassThru -WindowStyle Hidden -FilePath "$dir\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          if ($uninstaller.ExitCode -ne 0) { throw "Uninstaller exited with code $($uninstaller.ExitCode)" }
+          for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath "$dir\grep.exe"); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path -LiteralPath "$dir\grep.exe") { throw 'Uninstall left the installed tools behind' }
+          Write-Output 'Installer install, verification and uninstall passed'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-platform-${{ matrix.name }}

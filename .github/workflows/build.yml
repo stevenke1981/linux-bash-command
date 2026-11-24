@@ -46,32 +46,34 @@ jobs:
           name: linux-command-performance
           path: performance.log
           if-no-files-found: ignore
-      - name: Collect commands
+      # Package the standalone tools and verify the archive without agentcmd
+      # (agentcmd --list is used only here, at build time, as the command list).
+      - name: Package and verify Windows ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          .\target\release\agentcmd.exe --list > commands-expected.txt
+          .\scripts\package.ps1 -BinaryDirectory .\target\release -StageDirectory .\dist\stage -OutputDirectory .\dist\out
+          $zip = (Get-Item .\dist\out\*.zip).FullName
+          .\scripts\verify-package.ps1 -Package $zip -ExpectedList commands-expected.txt -Report .\dist\out\verification.md
+      - name: Package and verify Unix tar.gz
+        if: runner.os != 'Windows'
         shell: bash
         run: |
-          mkdir -p artifacts
-          cp README.md LICENSE NOTICE.md artifacts/
-          mkdir -p artifacts/shell
-          cp shell/* artifacts/shell/
-          if [[ "$RUNNER_OS" == Windows ]]; then cp target/release/agentcmd.exe artifacts/; else cp target/release/agentcmd artifacts/; fi
-          while IFS= read -r name; do
-            [[ "$name" == "[" ]] && continue
-            [[ "$RUNNER_OS" == Windows && "$name" == link ]] && continue
-            if [[ "$RUNNER_OS" == Windows ]]; then
-              cp "target/release/$name.exe" artifacts/
-            else
-              cp "target/release/$name" artifacts/
-            fi
-          done < <(target/release/agentcmd --list)
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            cp artifacts/test.exe "artifacts/[.exe"
-          else
-            ln -s test "artifacts/["
-          fi
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) platform=linux-x86_64 ;;
+            macOS-ARM64) platform=macos-aarch64 ;;
+            *) platform=$(printf '%s-%s' "$RUNNER_OS" "$RUNNER_ARCH" | tr '[:upper:]' '[:lower:]') ;;
+          esac
+          target/release/agentcmd --list > commands-expected.txt
+          scripts/package.sh target/release dist/stage dist/out "$platform"
+          scripts/verify-package.sh dist/out/*.tar.gz commands-expected.txt dist/out/verification.md
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
         with:
           name: agent-commands-${{ runner.os }}-${{ runner.arch }}
-          path: artifacts/
+          path: dist/out/
+          if-no-files-found: ignore
   lint:
     runs-on: ubuntu-24.04
     steps:
