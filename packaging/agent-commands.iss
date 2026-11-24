@@ -1,7 +1,7 @@
 ; Inno Setup 6 script for the Windows x64 installer.
 ;
-; Build (from the repository root, after staging the release binaries in
-; dist\windows-x86_64\):
+; Build (from the repository root, after staging the package with
+; scripts\package.ps1 -StageDirectory dist\windows-x86_64):
 ;   iscc /DAppVersion=0.2.0 packaging\agent-commands.iss
 ; The installer is written to dist\Agent-Commands-<version>-Windows-Setup.exe.
 
@@ -35,19 +35,18 @@ InfoAfterFile=packaging\QuickStart.txt
 UninstallDisplayName=Agent Commands {#AppVersion}
 
 [Tasks]
-Name: "addtopath"; Description: "Add the install directory to my user PATH"; GroupDescription: "Environment:"
+; Optional and unchecked by default: the tools run by path without it.
+Name: "addtopath"; Description: "Add the install directory to my user PATH (optional; System32 tools keep priority)"; GroupDescription: "Environment:"; Flags: unchecked
 
 [Files]
-Source: "dist\windows-x86_64\*.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "packaging\Agent Commands.cmd"; DestDir: "{app}"; Flags: ignoreversion
-Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "packaging\QuickStart.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "shell\*"; DestDir: "{app}\shell"; Flags: ignoreversion
+; The staged package from scripts\package.ps1: every tool .exe, [.exe,
+; extras\link.exe, compat\agentcmd.exe, COMMANDS.txt, docs, launcher and shell\.
+Source: "dist\windows-x86_64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Agent Commands Terminal"; Filename: "{app}\Agent Commands.cmd"; WorkingDir: "{app}"; Comment: "Open a terminal with Agent Commands on PATH"
+; Convenience only: the tools need neither this shortcut nor PATH.
+Name: "{group}\Agent Commands Terminal"; Filename: "{app}\Agent Commands.cmd"; WorkingDir: "{app}"; Comment: "Open Command Prompt with Agent Commands at the front of PATH for that window"
+Name: "{group}\Agent Commands Quick Start"; Filename: "{app}\QuickStart.txt"
 Name: "{group}\Uninstall Agent Commands"; Filename: "{uninstallexe}"
 
 [Code]

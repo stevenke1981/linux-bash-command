@@ -14,7 +14,9 @@ LicenseFile=LICENSE
 InfoAfterFile=QuickStart.txt
 
 [Files]
-; The payload is staged from agentcmd --list before compiling the installer.
-; This includes README.md, LICENSE, NOTICE.md, QuickStart.txt and all commands.
+; Legacy IronSetup script. The payload is the package staged by
+; scripts/package.sh (every command, [ as a copy of test, COMMANDS.txt, docs,
+; QuickStart.txt, compat/agentcmd and shell/).
 Source: "*"; DestDir: "{app}"; Flags: ignoreversion
+Source: "compat\*"; DestDir: "{app}\compat"; Flags: ignoreversion
 Source: "shell\*"; DestDir: "{app}\shell"; Flags: ignoreversion

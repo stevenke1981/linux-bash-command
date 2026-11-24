@@ -15,13 +15,12 @@ LicenseFile=LICENSE
 InfoAfterFile=packaging\QuickStart.txt
 
 [Files]
-Source: "dist\windows-x86_64\*.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "packaging\*.cmd"; DestDir: "{app}"; Flags: ignoreversion
-Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "packaging\QuickStart.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "shell\*"; DestDir: "{app}\shell"; Flags: ignoreversion
+; Legacy IronSetup script; agent-commands.iss (Inno Setup) is the maintained
+; installer. Both install the package staged by scripts\package.ps1.
+Source: "dist\windows-x86_64\*"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\windows-x86_64\extras\*"; DestDir: "{app}\extras"; Flags: ignoreversion
+Source: "dist\windows-x86_64\compat\*"; DestDir: "{app}\compat"; Flags: ignoreversion
+Source: "dist\windows-x86_64\shell\*"; DestDir: "{app}\shell"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Agent Commands Terminal"; Filename: "{app}\Agent Commands.cmd"; WorkingDir: "{app}"; Comment: "Open a terminal with Agent Commands on PATH"
